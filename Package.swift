@@ -1,5 +1,22 @@
 // swift-tools-version: 6.0
+import Foundation
 import PackageDescription
+
+// The release workflow stamps this declaration on the tagged commit.
+let binaryRelease: (version: String, checksums: [String: String])? = nil
+let environment = ProcessInfo.processInfo.environment
+let buildFromSource = binaryRelease == nil || environment["PV_BUILD_FROM_SOURCE"] != nil
+let buildingRelease = environment["PV_XCFRAMEWORK_BUILD"] != nil
+
+let binaryTargets: [Target] = binaryRelease.map { release in
+    release.checksums.sorted { $0.key < $1.key }.map { module, checksum in
+        .binaryTarget(
+            name: module,
+            url: "https://github.com/Provenance-Emu/PVNetplay/releases/download/\(release.version)/\(module).xcframework.zip",
+            checksum: checksum
+        )
+    }
+} ?? []
 
 let package = Package(
     name: "PVNetplay",
@@ -11,10 +28,10 @@ let package = Package(
         .macCatalyst(.v17)
     ],
     products: [
-        .library(name: "PVNetplay", targets: ["PVNetplay"])
+        .library(name: "PVNetplay", type: buildingRelease && buildFromSource ? .dynamic : nil, targets: ["PVNetplay"])
     ],
     dependencies: [],
-    targets: [
+    targets: buildFromSource ? [
         .target(
             name: "PVNetplay",
             dependencies: [],
@@ -22,9 +39,10 @@ let package = Package(
                 .swiftLanguageMode(.v6)
             ]
         ),
+    ] + (buildingRelease ? [] : [
         .testTarget(
             name: "PVNetplayTests",
             dependencies: ["PVNetplay"]
         )
-    ]
+    ]) : binaryTargets
 )
